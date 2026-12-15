@@ -1,0 +1,5 @@
+<div class="byline">
+ {% include 'moodtrack_app/avatar.html' with person=post.author %}
+ <div><a href="{% url 'user-posts' post.author.username %}">{{ post.author }}</a><small>{{ post.created_at|date:"M j, Y · H:i" }}</small></div>
+ <span class="category-badge">{{ post.category }}</span>
+</div>

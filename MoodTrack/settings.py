@@ -17,7 +17,7 @@ MEDIA_URL = '/media/'
 SECRET_KEY = config("SK")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = config("DEBUG", default=False, cast=bool)
+DEBUG = config("DEBUG", default="false").strip().lower() in {"1", "true", "yes", "on", "y", "t"}
 
 ALLOWED_HOSTS = [
     ".railway.app",

@@ -7,4 +7,5 @@ MODEL_PATH = os.path.join(BASE_DIR, "second_sentiment_model.pkl")
 model = joblib.load(MODEL_PATH)
 
 def predict_sentiment(text):
-    return model.predict([text])[0]
+    label = str(model.predict([text])[0])
+    return "sad" if label == "sadness" else label

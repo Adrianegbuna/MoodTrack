@@ -6,16 +6,43 @@ from django.views.generic import View, CreateView, TemplateView, UpdateView
 from django.urls import reverse_lazy
 from django.contrib.auth.mixins import LoginRequiredMixin
 from .forms import UserRegisterForm, UserUpdateForm, ProfileUpdateForm
-from .models import Follow
+from .models import Follow, Profile
+from django.http import FileResponse, Http404
+from django.views.decorators.http import require_safe
+from django.views.decorators.cache import never_cache
+from PIL import Image
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import View, CreateView, TemplateView
 from django.utils import timezone
 from datetime import timedelta
 from django.db.models import Count
-import json
 from moodtrack_app.models import UserProfile, UserBadge, Badge, UserActivity, Comment
 
 User = get_user_model()
+
+
+@require_safe
+@never_cache
+def profile_photo(request, pk):
+    """Only serve the raster image assigned to this public profile."""
+    profile = get_object_or_404(Profile, user_id=pk)
+    if not profile.image:
+        raise Http404
+    try:
+        stream = profile.image.open('rb')
+    except FileNotFoundError:
+        raise Http404
+    try:
+        with Image.open(stream) as image:
+            content_type = Image.MIME.get(image.format)
+        stream.seek(0)
+    except (OSError, ValueError, Image.DecompressionBombError):
+        stream.close()
+        raise Http404
+    if content_type not in {'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/bmp'}:
+        stream.close()
+        raise Http404
+    return FileResponse(stream, content_type=content_type)
 
 
 class FollowUserView(LoginRequiredMixin, View):
@@ -74,7 +101,7 @@ class ProfileView(LoginRequiredMixin, TemplateView):
                            'neutral', 'disgust', 'excitement', 'relief', 'confusion']}
         
         # Calculate most expressed emotion
-        most_expressed = max(sentiment_dist, key=sentiment_dist.get) if sentiment_dist else 'none'
+        most_expressed = max(sentiment_dist, key=sentiment_dist.get) if total else 'none'
         
         # Activity heatmap data (last year)
         end_date = timezone.now().date()
@@ -90,7 +117,7 @@ class ProfileView(LoginRequiredMixin, TemplateView):
         
         # Add all to context
         context['profile'] = profile
-        context['sentiment_dist'] = json.dumps(sentiment_dist)
+        context['emotions'] = sentiment_dist
         context['most_expressed'] = most_expressed
         context['badges'] = user_badges
         context['next_badges'] = Badge.objects.exclude(

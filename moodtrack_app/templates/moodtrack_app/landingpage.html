@@ -1,65 +1,21 @@
 {% extends "moodtrack_app/base.html" %}
-{% load static %}
 {% block content %}
-<link rel="stylesheet" type="text/css" href="{% static 'moodtrack_app/landingpage.css' %}">
-
-
-<div class="hero">
-    <h2>Understand Emotions in Every Post</h2>
-    <p>
-        MoodTrack analyzes user comments in real-time to reveal the emotional tone behind every discussion.
-    </p>
-    <a href="{% url 'register' %}">Register</a>
-</div>
-
-<div class="features">
-    <div class="feature">
-        <h3>Real-Time Sentiment</h3>
-        <p>Every comment is instantly analyzed using AI to detect emotions like happiness, anger, or sadness.</p>
+<section class="intro">
+  <div>
+    <div class="eyebrow"><i></i> Community sentiment</div>
+    <h1>Feel the pulse<br>of every <em>post.</em></h1>
+    <p>Share a story, join the conversation, and see the emotions behind the comments.</p>
+    <div class="actions">
+      {% if user.is_authenticated %}<a class="btn" href="{% url 'post-create' %}">Start a discussion ↗</a>
+      {% else %}<a class="btn" href="{% url 'register' %}">Join MoodTrack ↗</a>{% endif %}
+      <a class="btn soft" href="{% url 'home' %}">Explore feed</a>
     </div>
-
-    <div class="feature">
-        <h3>Visual Sentiment Bars</h3>
-        <p>See emotional breakdowns through dynamic color-coded bars for each post.</p>
-    </div>
-
-    <div class="feature">
-        <h3>User Interaction</h3>
-        <p>Like, dislike, and comment while tracking how others feel about the same content.</p>
-    </div>
-</div>
-
-<div class="how-it-works">
-    <h2>How It Works</h2>
-
-    <div class="steps">
-        <div class="step">
-            <h4>1. User Posts Content</h4>
-            <p>Users create posts and start discussions.</p>
-        </div>
-
-        <div class="step">
-            <h4>2. Comments Are Added</h4>
-            <p>Other users engage by commenting on posts.</p>
-        </div>
-
-        <div class="step">
-            <h4>3. AI Analyzes Sentiment</h4>
-            <p>The system detects emotions like happy, sad, anger, fear, surprise, and neutral.</p>
-        </div>
-
-        <div class="step">
-            <h4>4. Results Are Displayed</h4>
-            <p>Each post shows a live sentiment bar and percentage breakdown.</p>
-        </div>
-    </div>
-</div>
-
-<div class="cta">
-    <h2>Start Exploring Emotions Today</h2>
-    <p>Join MoodTrack and see what people really feel.</p>
-</div>
-
-
-
+  </div>
+  {% include 'moodtrack_app/moods.html' %}
+</section>
+<section class="features">
+  <article><span class="symbol">✳</span><h2>Start a thread</h2><p>Talk politics, sports, nature or food. Give others a place to share their take.</p></article>
+  <article><span class="symbol">◒</span><h2>Read the room</h2><p>See how AI classifies each comment across ten emotions, from joy to confusion.</p></article>
+  <article><span class="symbol">↗</span><h2>Follow the shifts</h2><p>Compare topics and track how the mood changes over days, weeks and months.</p></article>
+</section>
 {% endblock %}

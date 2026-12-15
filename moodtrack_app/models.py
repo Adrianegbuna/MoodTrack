@@ -4,7 +4,6 @@ from django.urls import reverse
 from django.utils import timezone
 from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
-from .utils import check_and_award_badges
 
 # EXISTING POST MODEL (unchanged)
 class Post(models.Model):
@@ -253,6 +252,8 @@ def check_and_award_badges(user):
         awarded = False
 
         condition = badge.condition
+        if condition.startswith(('comments_', 'points_', 'joy_', 'posts_')) and not condition.split('_', 1)[1].isdecimal():
+            continue
 
         # ✅ COMMENTS badges (comments_1, comments_10, comments_50)
         if condition.startswith('comments_'):
@@ -284,4 +285,4 @@ def check_and_award_badges(user):
                 awarded = True
 
         if awarded:
-            UserBadge.objects.create(user=user, badge=badge)
+            UserBadge.objects.get_or_create(user=user, badge=badge)

@@ -1,5 +1,4 @@
 {% extends "moodtrack_app/base.html" %} {% load crispy_forms_tags %} {% block content %} {% load static %}
-<link rel="stylesheet" type="text/css" href="{% static 'users/auth.css' %}" />
 <div class="content-section">
   <form method="POST">
     {% csrf_token %}
@@ -8,7 +7,7 @@
       {{ form|crispy }}
     </fieldset>
     <div class="form-group">
-      <button class="btn btn-outline-info" type="submit">Login</button>
+      <button class="btn btn-outline-info" type="submit">Log in</button> <a href="{% url 'password_reset' %}">Forgot password?</a>
     </div>
   </form>
   <div class="border-top pt-3">

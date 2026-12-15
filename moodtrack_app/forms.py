@@ -37,6 +37,15 @@ class CommentForm(forms.ModelForm):
 
 # NEW: Report Form
 class ReportForm(forms.ModelForm):
+    post_id = forms.IntegerField(required=False, min_value=1, max_value=2**63-1, widget=forms.HiddenInput)
+    comment_id = forms.IntegerField(required=False, min_value=1, max_value=2**63-1, widget=forms.HiddenInput)
+
+    def clean(self):
+        data = super().clean()
+        if bool(data.get("post_id")) == bool(data.get("comment_id")):
+            raise forms.ValidationError("Select exactly one post or comment.")
+        return data
+
     class Meta:
         model = Report
         fields = ['report_type', 'description']

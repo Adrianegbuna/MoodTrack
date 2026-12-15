@@ -1,10 +1,9 @@
 {% extends "moodtrack_app/base.html" %}
 {% load static %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'moodtrack_app/trending.css' %}">
 
 <div class="trending-header">
-    <h2>🔥 Trending Now</h2>
+    <h2>Trending now</h2>
     <div class="time-filters">
         <a href="?timeframe=today" class="{% if timeframe == 'today' %}active{% endif %}">Today</a>
         <a href="?timeframe=week" class="{% if timeframe == 'week' %}active{% endif %}">This Week</a>
@@ -14,8 +13,8 @@
 
 <div class="trending-list">
     {% for post in posts %}
-    <article class="trending-card rank-{{ forloop.counter }}">
-        <div class="rank-number">{{ forloop.counter }}</div>
+    <article class="trending-card rank-{{ page_obj.start_index|add:forloop.counter0 }}">
+        <div class="rank-number">{{ page_obj.start_index|add:forloop.counter0 }}</div>
         <div class="trending-content">
             <span class="category-badge">{{ post.category }}</span>
             <h3><a href="{{ post.get_absolute_url }}">{{ post.title }}</a></h3>
@@ -31,6 +30,7 @@
             </div>
         </div>
     </article>
+    {% empty %}<p class="empty-state">No posts in this time period.</p>
     {% endfor %}
 </div>
 

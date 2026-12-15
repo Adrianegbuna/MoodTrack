@@ -9,7 +9,7 @@ def get_sentiment_insights(user=None, days=30):
     from_date = timezone.now() - timedelta(days=days)
     
     if user:
-        comments = user.comments.filter(created_at__gte=from_date)
+        comments = user.comment_set.filter(created_at__gte=from_date)
     else:
         from .models import Comment
         comments = Comment.objects.filter(created_at__gte=from_date)

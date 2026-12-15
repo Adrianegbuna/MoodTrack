@@ -1,19 +1,15 @@
 {% extends "moodtrack_app/base.html" %}
 {% load crispy_forms_tags %}
-{% load static %}
 {% block content %}
-
-<link rel="stylesheet" type="text/css" href="{% static 'moodtrack_app/post_form.css' %}"> 
-     <div class="content-section">
-        <form method="POST">
-            {% csrf_token %}
-            <fieldset class="form-group">
-                <legend class="border-bottom mb-4">Create Post</legend> 
-                {{ form|crispy }}
-            </fieldset>
-            <div class="form-group">
-                <button class="btn btn-outline-info" type="submit">Post</button>
-            </div>
-        </form>
-     </div>
-{% endblock content %}
+<section class="content-section">
+  <h1>{% if object %}Edit post{% else %}Create post{% endif %}</h1>
+  <form method="post">
+    {% csrf_token %}
+    {{ form|crispy }}
+    <div class="actions">
+      <button>{% if object %}Save changes{% else %}Publish post{% endif %}</button>
+      <a href="{% if object %}{{ object.get_absolute_url }}{% else %}{% url 'home' %}{% endif %}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

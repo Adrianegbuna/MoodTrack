@@ -1,11 +1,10 @@
 {% extends "moodtrack_app/base.html" %}
 {% load static %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'moodtrack_app/badges.css' %}">
 
 <div class="badges-container">
     <div class="badges-header">
-        <h2>🏆 Your Achievements</h2>
+        <h2>Your achievements</h2>
         <div class="points-display">
             <span class="points-badge">{{ user_points }} Points</span>
         </div>

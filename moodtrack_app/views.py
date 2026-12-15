@@ -1,6 +1,7 @@
 import json
 import csv
 from django.shortcuts import redirect, get_object_or_404
+from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.auth.models import User
 from django.views.generic import (
@@ -13,13 +14,16 @@ from .forms import CommentForm, ReportForm
 from django.urls import reverse, reverse_lazy
 from django.views.generic.edit import FormMixin
 from .ml_model import predict_sentiment
-from django.db.models import Count, Q
+from django.db import transaction
+from django.db.models import Count, F, Q, Sum
 from datetime import datetime, timedelta
 from django.utils import timezone
 from django.core.serializers.json import DjangoJSONEncoder
 from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
-from django.template.loader import render_to_string
+import logging
+
+logger = logging.getLogger(__name__)
 
 class CategoryPostView(ListView):
     model = Post
@@ -64,6 +68,13 @@ class CategoryPostView(ListView):
             post.total_comments = total
             posts_with_sentiment.append(post)
         context["posts"] = posts_with_sentiment
+        context["categories"] = [
+            ("all", "All posts", "home"),
+            ("Political", "Politics", "political-posts"),
+            ("Sports", "Sports", "sports-posts"),
+            ("Nature", "Nature & wildlife", "nature-posts"),
+            ("Food", "Food", "food-posts"),
+        ]
         context["current_category"] = self.kwargs.get("category")
         return context
 
@@ -161,47 +172,28 @@ class AnalyticsView(ListView):
             relief_count=Count('comments', filter=Q(comments__sentiment='relief')),
             confusion_count=Count('comments', filter=Q(comments__sentiment='confusion')),
             total_comments=Count('comments'),
-        )
+        ).order_by('-created_at', '-pk')
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        def add_sentiment_data(posts_list):
-            for post in posts_list:
-                total = post.total_comments or 1
-                post.sentiment_data = {
-                    'joy': round(post.joy_count / total * 100),
-                    'anger': round(post.anger_count / total * 100),
-                    'sad': round(post.sad_count / total * 100),
-                    'fear': round(post.fear_count / total * 100),
-                    'surprise': round(post.surprise_count / total * 100),
-                    'neutral': round(post.neutral_count / total * 100),
-                    'disgust': round(post.disgust_count / total * 100),
-                    'excitement': round(post.excitement_count / total * 100),
-                    'relief': round(post.relief_count / total * 100),
-                    'confusion': round(post.confusion_count / total * 100),
-                }
-            return posts_list
-        add_sentiment_data(context["posts"])
-        qs = self.get_queryset()
-        context['top_joy_posts'] = add_sentiment_data(list(qs.order_by('-joy_count')[:5]))
-        context['top_anger_posts'] = add_sentiment_data(list(qs.order_by('-anger_count')[:5]))
-        context['top_sad_posts'] = add_sentiment_data(list(qs.order_by('-sad_count')[:5]))
-        context['top_fear_posts'] = add_sentiment_data(list(qs.order_by('-fear_count')[:5]))
-        context['top_surprise_posts'] = add_sentiment_data(list(qs.order_by('-surprise_count')[:5]))
-        context['top_disgust_posts'] = add_sentiment_data(list(qs.order_by('-disgust_count')[:5]))
-        context['top_confusion_posts'] = add_sentiment_data(list(qs.order_by('-confusion_count')[:5]))
-        context['top_excitement_posts'] = add_sentiment_data(list(qs.order_by('-excitement_count')[:5]))
-        context['top_relief_posts'] = add_sentiment_data(list(qs.order_by('-relief_count')[:5]))
-        context['top_neutral_posts'] = add_sentiment_data(list(qs.order_by('-neutral_count')[:5]))
-        context['controversial_posts'] = add_sentiment_data(list(qs.order_by('-total_comments')[:5]))
+        qs = self.object_list
+        context["rankings"] = {}
+        for emotion, _ in Comment.SENTIMENT_CHOICES:
+            field = f"{emotion}_count"
+            leaders = qs.filter(**{field + "__gt": 0}).order_by("-" + field, "-pk")[:5]
+            context["rankings"][emotion] = [
+                (post, round(getattr(post, field) * 100 / post.total_comments))
+                for post in leaders
+            ]
+        context["controversial_posts"] = qs.order_by("-total_comments", "-pk")[:5]
         return context
 
 class SentimentTrendsView(LoginRequiredMixin, TemplateView):
     template_name = 'moodtrack_app/sentiment_trends.html'
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        days = int(self.request.GET.get('days', 30))
+        days = {'7': 7, '30': 30, '90': 90}.get(self.request.GET.get('days'), 30)
         end_date = timezone.now().date()
-        start_date = end_date - timedelta(days=days)
+        start_date = end_date - timedelta(days=days - 1)
         daily_data = DailySentiment.objects.filter(
             date__range=[start_date, end_date],
             category__isnull=True
@@ -222,9 +214,9 @@ class SentimentTrendsView(LoginRequiredMixin, TemplateView):
                 date__range=[start_date, end_date],
                 category=cat
             ).aggregate(
-                joy=Count('joy_count'),
-                anger=Count('anger_count'),
-                sad=Count('sad_count')
+                joy=Sum('joy_count', default=0),
+                anger=Sum('anger_count', default=0),
+                sad=Sum('sad_count', default=0)
             )
             category_data[cat] = cat_stats
         context['category_data'] = json.dumps(category_data)
@@ -289,51 +281,45 @@ class CommentReplyView(LoginRequiredMixin, View):
             reply.post = parent_comment.post
             reply.author = request.user
             reply.parent = parent_comment
-            from .ml_model import predict_sentiment
-            sentiment = predict_sentiment(reply.content)
-            reply.sentiment = sentiment
-            reply.save()
-            try:
-                channel_layer = get_channel_layer()
-                html = render_to_string('moodtrack_app/comment_reply.html', {'reply': reply})
-                async_to_sync(channel_layer.group_send)(
-                    f"post_{parent_comment.post.id}",
-                    {
-                        'type': 'update_post',
-                        'message_type': 'new_reply',
-                        'data': {
-                            'parent_id': comment_id,
-                            'reply_html': html
-                        }
-                    }
-                )
-            except:
-                pass
+            save_comment(reply)
+            notify_comment(reply)
             return redirect('post-detail', pk=parent_comment.post.id)
         return redirect('post-detail', pk=parent_comment.post.id)
 
 class ReportCreateView(LoginRequiredMixin, View):
+    @transaction.atomic
     def post(self, request, *args, **kwargs):
         form = ReportForm(request.POST)
         if form.is_valid():
-            report = form.save(commit=False)
-            report.reporter = request.user
-            post_id = request.POST.get('post_id')
-            comment_id = request.POST.get('comment_id')
+            post_id = form.cleaned_data['post_id']
+            comment_id = form.cleaned_data['comment_id']
             if post_id:
-                report.post = get_object_or_404(Post, id=post_id)
-            elif comment_id:
-                report.comment = get_object_or_404(Comment, id=comment_id)
-                report.comment.is_reported = True
-                report.comment.save()
-            report.save()
+                get_object_or_404(Post.objects.select_for_update(), id=post_id)
+            else:
+                comment = get_object_or_404(Comment.objects.select_for_update(), id=comment_id)
+                comment.is_reported = True
+                comment.save(update_fields=['is_reported'])
+            existing = Report.objects.filter(
+                reporter=request.user, post_id=post_id, comment_id=comment_id, resolved=False
+            )
+            if not existing.exists():
+                report = form.save(commit=False)
+                report.reporter = request.user
+                report.post_id = post_id
+                report.comment_id = comment_id
+                report.save()
+            if 'text/html' in request.headers.get('Accept', ''):
+                messages.success(request, 'Report submitted successfully')
+                return redirect('post-detail', pk=post_id or comment.post_id)
             return JsonResponse({'success': True, 'message': 'Report submitted successfully'})
-        return JsonResponse({'success': False, 'errors': form.errors})
+        return JsonResponse({'success': False, 'errors': form.errors}, status=400)
 
 class ExportAnalyticsView(LoginRequiredMixin, View):
     def get(self, request, *args, **kwargs):
         export_type = request.GET.get('type', 'csv')
         data_type = request.GET.get('data', 'sentiment')
+        if data_type not in ('sentiment', 'user_activity'):
+            return HttpResponse("Invalid data type", status=400)
         if export_type == 'csv':
             return self.export_csv(data_type)
         elif export_type == 'json':
@@ -394,8 +380,7 @@ class PostDetailView(LoginRequiredMixin, FormMixin, DetailView):
     form_class = CommentForm
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
-        self.object.views_count += 1
-        self.object.save(update_fields=['views_count'])
+        Post.objects.filter(pk=self.object.pk).update(views_count=F('views_count') + 1)
         UserActivity.objects.get_or_create(
             user=request.user,
             date=timezone.now().date(),
@@ -407,9 +392,12 @@ class PostDetailView(LoginRequiredMixin, FormMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["comments"] = self.object.comments.filter(parent__isnull=True)
-        context["form"] = self.get_form()
-        context['report_form'] = ReportForm()
+        context['report_form'] = ReportForm(initial={'post_id': self.object.pk})
         return context
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        form.fields['parent'].queryset = self.object.comments.all()
+        return form
     def post(self, request, *args, **kwargs):
         self.object = self.get_object()
         form = self.get_form()
@@ -417,48 +405,40 @@ class PostDetailView(LoginRequiredMixin, FormMixin, DetailView):
             comment = form.save(commit=False)
             comment.post = self.object
             comment.author = request.user
-            sentiment = predict_sentiment(comment.content)
-            comment.sentiment = sentiment
-            comment.save()
-            UserActivity.objects.get_or_create(
-                user=request.user,
-                date=timezone.now().date(),
-                activity_type='comment'
-            )
-            self.update_daily_sentiment(sentiment, self.object.category)
-            try:
-                channel_layer = get_channel_layer()
-                async_to_sync(channel_layer.group_send)(
-                    f"post_{self.object.id}",
-                    {
-                        'type': 'update_post',
-                        'message_type': 'new_comment',
-                        'data': {
-                            'comments_count': self.object.comments.count(),
-                        }
-                    }
-                )
-            except:
-                pass
+            save_comment(comment)
+            notify_comment(comment)
             return redirect(self.get_success_url())
         else:
             return self.form_invalid(form)
-    def update_daily_sentiment(self, sentiment, category):
-        today = timezone.now().date()
-        global_stats, _ = DailySentiment.objects.get_or_create(
-            date=today,
-            category=None
+
+
+def save_comment(comment):
+    comment.sentiment = predict_sentiment(comment.content)
+    field = f'{comment.sentiment}_count'
+    with transaction.atomic():
+        comment.save()
+        today = comment.created_at.date()
+        activity, created = UserActivity.objects.get_or_create(
+            user=comment.author, date=today, activity_type='comment'
         )
-        setattr(global_stats, f'{sentiment}_count', 
-                getattr(global_stats, f'{sentiment}_count', 0) + 1)
-        global_stats.total_comments += 1
-        global_stats.save()
-        if category:
-            cat_stats, _ = DailySentiment.objects.get_or_create(
-                date=today,
-                category=category
+        if not created:
+            UserActivity.objects.filter(pk=activity.pk).update(count=F('count') + 1)
+        for category in (None, comment.post.category):
+            stats, _ = DailySentiment.objects.get_or_create(date=today, category=category)
+            DailySentiment.objects.filter(pk=stats.pk).update(
+                total_comments=F('total_comments') + 1, **{field: F(field) + 1}
             )
-            setattr(cat_stats, f'{sentiment}_count', 
-                    getattr(cat_stats, f'{sentiment}_count', 0) + 1)
-            cat_stats.total_comments += 1
-            cat_stats.save()        
+
+
+def notify_comment(comment):
+    try:
+        async_to_sync(get_channel_layer().group_send)(
+            f"post_{comment.post_id}",
+            {
+                'type': 'update_post',
+                'message_type': 'new_reply' if comment.parent_id else 'new_comment',
+                'data': {'comments_count': comment.post.comments.count()},
+            },
+        )
+    except Exception:
+        logger.exception("Could not broadcast comment %s", comment.pk)

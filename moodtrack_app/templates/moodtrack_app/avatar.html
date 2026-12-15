@@ -1,0 +1,1 @@
+<span class="avatar"><span aria-hidden="true">{{ person.username|first|upper }}</span><img src="{% url 'profile-photo' person.pk %}" alt="{{ person.username }}’s profile picture" onerror="this.hidden=true"></span>

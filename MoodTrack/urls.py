@@ -12,6 +12,7 @@ urlpatterns = [
     path('follow/<str:username>/', user_views.FollowUserView.as_view(), name='follow-user'),
     path('unfollow/<str:username>/', user_views.UnfollowUserView.as_view(), name='unfollow-user'),
     path('register/', user_views.RegisterView.as_view(), name='register'),
+    path('profile/photo/<int:pk>/', user_views.profile_photo, name='profile-photo'),
     path('profile/', user_views.ProfileView.as_view(), name='profile'),
 
     path('login/', 
@@ -34,7 +35,10 @@ urlpatterns = [
           auth_views.PasswordResetConfirmView.as_view(template_name='users/password_reset_confirm.html'), 
           name='password_reset_confirm'),
 
-    path('', include('moodtrack_app.urls')), 
+    path('password-reset/complete/',
+         auth_views.PasswordResetCompleteView.as_view(template_name='users/password_reset_complete.html'),
+         name='password_reset_complete'),
+    path('', include('moodtrack_app.urls')),
 ]
 
 if settings.DEBUG:

@@ -1,0 +1,7 @@
+<div class="reactions">
+ {% if user.is_authenticated %}{% csrf_token %}{% endif %}
+ <button aria-label="Like" data-action="{% url 'like-post' post.id %}"><svg viewBox="0 0 24 24"><path d="M7 21H3V10h4l5-8q4 0 2 7h5q3 0 2 4l-2 8H7V10"/></svg><span>{{ post.total_likes }}</span></button>
+ <button aria-label="Dislike" data-action="{% url 'dislike-post' post.id %}"><svg viewBox="0 0 24 24" style="transform:rotate(180deg)"><path d="M7 21H3V10h4l5-8q4 0 2 7h5q3 0 2 4l-2 8H7V10"/></svg><span>{{ post.total_dislikes }}</span></button>
+ <a href="{{ post.get_absolute_url }}#comments-section">{{ post.comments.count }} comment{{ post.comments.count|pluralize }} ↗</a>
+ <small role="status"></small>
+</div>

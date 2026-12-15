@@ -1,65 +1,23 @@
 {% extends "moodtrack_app/base.html" %}
-{% load static %}
 {% block content %}
-<link rel="stylesheet" type="text/css" href="{% static 'moodtrack_app/user_posts.css' %}">
-
-<!-- Profile Header -->
-<h1 class="page-title">Posts by {{ profile_user.username }}</h1>
-
-<p class="follow-stats">
-  {{ followers_count }} Followers {{ following_count }} Following
-</p>
-
-{% if user.is_authenticated and user.username != profile_user.username %}
-  {% if is_following %}
-    <a class="btn-follow unfollow" href="{% url 'unfollow-user' profile_user.username %}">Unfollow</a>
-  {% else %}
-    <a class="btn-follow follow" href="{% url 'follow-user' profile_user.username %}">Follow</a>
-  {% endif %}
-{% endif %}
-
-<hr>
-
-<!-- Posts List -->
+<div class="feed">
+<header class="identity panel">
+ {% include 'moodtrack_app/avatar.html' with person=profile_user %}
+ <div><h1>{{ profile_user.username }}</h1><small>{{ followers_count }} followers · {{ following_count }} following</small></div>
+ {% if user != profile_user %}
+ <form method="post" action="{% if is_following %}{% url 'unfollow-user' profile_user.username %}{% else %}{% url 'follow-user' profile_user.username %}{% endif %}">{% csrf_token %}
+ <button>{% if is_following %}Unfollow{% else %}Follow{% endif %}</button></form>
+ {% else %}<a class="btn soft" href="{% url 'profile' %}">Edit profile</a>{% endif %}
+</header>
+<h2>Posts</h2>
 {% for post in posts %}
-  <article class="post-card">
-    <div class="post-meta">
-      <a class="post-author" href="{% url 'user-posts' post.author.username %}">
-        {{ post.author }}
-      </a>
-      <small class="post-date">{{ post.created_at|date:"F d, Y" }}</small>
-    </div>
-    <h2 class="post-title">
-      <a href="{% url 'post-detail' post.id %}">{{ post.title }}</a>
-    </h2>
-    <p class="post-content">{{ post.content }}</p>
-  </article>
-{% empty %}
-  <p>No posts yet from {{ profile_user.username }}.</p>
-{% endfor %}
-
-<!-- Pagination -->
-{% if is_paginated %}
-  <div class="pagination">
-    {% if page_obj.has_previous %}
-      <a class="page-btn" href="?page=1">First</a>
-      <a class="page-btn" href="?page={{ page_obj.previous_page_number }}">Previous</a>
-    {% endif %}
-
-    {% for num in page_obj.paginator.page_range %}
-      {% if page_obj.number == num %}
-        <a class="page-btn active" href="?page={{ num }}">{{ num }}</a>
-      {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
-        <a class="page-btn" href="?page={{ num }}">{{ num }}</a>
-      {% endif %}
-    {% endfor %}
-
-    {% if page_obj.has_next %}
-      <a class="page-btn" href="?page={{ page_obj.next_page_number }}">Next</a>
-      <a class="page-btn" href="?page={{ page_obj.paginator.num_pages }}">Last</a>
-    {% endif %}
-  </div>
-{% endif %}
-
-{% endblock content %}
-
+ <article class="post">
+   {% include 'moodtrack_app/byline.html' %}
+   <h2><a href="{{ post.get_absolute_url }}">{{ post.title }}</a></h2>
+   <p class="copy">{{ post.content }}</p>
+   {% include 'moodtrack_app/actions.html' %}
+ </article>
+{% empty %}<p>No posts yet.</p>{% endfor %}
+{% include 'moodtrack_app/pager.html' %}
+</div>
+{% endblock %}
